@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Peta Kependudukan Kabupaten Sleman</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root { --ink:#1c2630; --muted:#66727f; --line:#dfe4e9; --paper:#fff; --wash:#f4f6f8; --accent:#0f6b7a; --accent-soft:#e2f1f3; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--wash); display: flex; flex-direction: column; }
+  header { background: var(--paper); border-bottom: 1px solid var(--line); padding: 14px 24px; }
+  header h1 { margin: 0; font-size: 1.15rem; font-weight: 600; }
+  header p { margin: 2px 0 0; font-size: .85rem; color: var(--muted); }
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: 390px 1fr; }
+  aside { background: var(--paper); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .search { padding: 14px 16px 8px; }
+  input[type=search], select { width: 100%; padding: 8px 10px; font: inherit; font-size: .9rem; border: 1px solid var(--line); border-radius: 6px; background: var(--wash); color: var(--ink); }
+  input[type=search]:focus, select:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .count { margin-top: 8px; font-size: .8rem; color: var(--muted); line-height: 1.4; }
+  .tools { padding: 4px 16px 12px; display: grid; grid-template-columns: 1fr auto; gap: 10px 12px; align-items: end; }
+  .tools label { display: block; font-size: .78rem; color: var(--muted); margin-bottom: 3px; }
+  .tools input[type=range] { width: 100%; accent-color: var(--accent); }
+  .tools button { font: inherit; font-size: .85rem; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper); color: var(--ink); cursor: pointer; }
+  .tools button:hover { background: var(--wash); }
+  .table-wrap { flex: 1; overflow: auto; border-top: 1px solid var(--line); }
+  table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+  th { position: sticky; top: 0; background: var(--paper); text-align: left; font-weight: 500; color: var(--muted); padding: 9px 12px; border-bottom: 1px solid var(--line); cursor: pointer; white-space: nowrap; user-select: none; }
+  th:hover { color: var(--ink); }
+  th[aria-sort="ascending"]::after { content: " ▲"; font-size: .65rem; }
+  th[aria-sort="descending"]::after { content: " ▼"; font-size: .65rem; }
+  td { padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; vertical-align: middle; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: var(--wash); }
+  tbody tr.active { background: var(--accent-soft); }
+  .note { padding: 16px; font-size: .85rem; color: var(--muted); line-height: 1.5; }
+  .note b { color: var(--ink); }
+  #map { height: 100%; width: 100%; }
+  .legend { background: var(--paper); padding: 10px 12px; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.2); max-height: 45vh; overflow: auto; font-size: .8rem; min-width: 150px; }
+  .legend strong { display: block; margin-bottom: 6px; font-weight: 600; }
+  .legend .row { display: flex; align-items: center; gap: 8px; padding: 2px 0; font-variant-numeric: tabular-nums; }
+  .legend i { width: 18px; height: 12px; border-radius: 2px; flex: none; }
+  .legend small { display: block; margin-top: 6px; color: var(--muted); }
+  .leaflet-popup-content { font-family: inherit; margin: 12px 14px; min-width: 190px; }
+  .pop h3 { margin: 0 0 8px; font-size: 1rem; font-weight: 600; }
+  .pop .sub { font-size: .78rem; color: var(--muted); }
+  .pop .big { font-size: 1.6rem; font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .pop .bar { height: 6px; background: var(--wash); border-radius: 3px; margin: 8px 0 4px; overflow: hidden; }
+  .pop .bar span { display: block; height: 100%; }
+  .pop table { margin-top: 8px; font-size: .82rem; }
+  .pop td { border: 0; padding: 2px 12px 2px 0; }
+  .pop td:first-child { color: var(--muted); }
+  .leaflet-tooltip { font-family: inherit; font-size: .82rem; }
+  @media (max-width: 800px) {
+    main { grid-template-columns: 1fr; grid-template-rows: 55% 45%; }
+    aside { order: 2; border-right: 0; border-top: 1px solid var(--line); }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Peta Kependudukan Kabupaten Sleman</h1>
+  <p>Data penduduk dari GeoServer, ditampilkan dengan Leaflet.js</p>
+</header>
+<main>
+  <aside>
+    <div class="search">
+      <input id="q" type="search" placeholder="Cari wilayah atau nilai atribut" aria-label="Cari data" />
+      <div class="count" id="count">Memuat data…</div>
+    </div>
+    <div class="tools">
+      <div><label for="attr">Warnai peta berdasarkan</label><select id="attr" disabled></select></div>
+      <button id="reset" type="button">Atur ulang</button>
+      <div style="grid-column:1/-1"><label for="op">Kepekatan warna</label><input id="op" type="range" min="0.2" max="1" step="0.05" value="0.75" /></div>
+    </div>
+    <div class="table-wrap" id="tableWrap"></div>
+  </aside>
+  <div id="map"></div>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+  console.log("index.html versi 5: titik sebanding nilai, kepadatan");
+  // ===== Pengaturan =====
+  var GS = "http://localhost:8080/geoserver/pgweb";
+  var LAYER = "pgweb:penduduk_sleman";
+  var BOUNDS = [[-7.9657, 110.2478], [-7.7265, 110.6053]];
+  var MAX_COLS = 6;
+  var RAMP = ["#e8f3f4", "#b6dbe0", "#74b9c4", "#2f8d9f", "#0f5f6e"];
+  var NODATA = "#c9d1d8", INK = "#1c2630";
+
+  // ===== Peta =====
+  var map = L.map("map", { zoomControl: false }).fitBounds(BOUNDS);
+  L.control.zoom({ position: "topright" }).addTo(map);
+  L.control.scale({ position: "bottomright", imperial: false }).addTo(map);
+
+  var osm = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  }).addTo(map);
+  var citra = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+    maxZoom: 19, attribution: "Tiles &copy; Esri"
+  });
+
+  // Layer WMS GeoServer (tampil sebagai gambar, tidak aktif secara default)
+  var wms = L.tileLayer.wms(GS + "/wms", {
+    layers: LAYER, format: "image/png", transparent: true, version: "1.1.0", opacity: 0.85
+  });
+
+  // ===== State =====
+  var rows = [], cols = [], nameKey = null, numKeys = [], attr = null;
+  var breaks = [], classColors = [], maxVal = 0, activeId = null, query = "", fillOp = 0.75;
+  var sortCol = null, sortDir = 1;
+
+  // Layer vektor (WFS): sumber tabel, pencarian, pewarnaan, dan popup
+  var vektor = L.geoJSON(null, {
+    pointToLayer: function (f, ll) { return L.circleMarker(ll, { radius: 7 }); },
+    style: function () { return { color: "#fff", weight: 1, fillColor: NODATA, fillOpacity: fillOp }; },
+    onEachFeature: function (f, l) {
+      var row = { id: rows.length, p: f.properties, layer: l, hit: true, geom: f.geometry ? f.geometry.type : "" };
+      rows.push(row);
+      l.bindPopup(function () { return popupHtml(row); }, { maxWidth: 300 });
+      l.bindTooltip(function () { return tipHtml(row); }, { sticky: true });
+      l.on({
+        click: function () { pilih(row.id, false); },
+        mouseover: function () { if (row.id !== activeId) { setSt(l, { weight: 2.5, color: INK }); if (l.bringToFront) l.bringToFront(); } },
+        mouseout: function () { setSt(l, styleFor(row)); }
+      });
+    }
+  }).addTo(map);
+
+  L.control.layers(
+    { "OpenStreetMap": osm, "Citra satelit": citra },
+    { "Peta sebaran (interaktif)": vektor, "Layer WMS GeoServer": wms },
+    { position: "topright", collapsed: true }
+  ).addTo(map);
+
+  // ===== Util =====
+  var LABEL = { kecamatan: "Kecamatan", jumlah_penduduk: "Jumlah penduduk", luas: "Luas (km²)", kepadatan: "Kepadatan (jiwa/km²)" };
+  var HIDE = /^(id|fid|gid|objectid|object_id|shape|lat|lon)/i;
+  function label(k) { return LABEL[k] || (k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, " ")); }
+  function isNum(v) { return typeof v === "number" && isFinite(v); }
+  function fmt(v) {
+    if (v === null || v === undefined) return "";
+    return isNum(v) ? v.toLocaleString("id-ID", { maximumFractionDigits: 2 }) : String(v);
+  }
+  function titleOf(r) { return nameKey && r.p[nameKey] ? String(r.p[nameKey]).trim() : "Wilayah " + (r.id + 1); }
+
+  // ===== Klasifikasi warna (kuantil, 5 kelas) =====
+  function classify() {
+    breaks = []; classColors = [];
+    if (!attr) return;
+    var v = rows.map(function (r) { return r.p[attr]; }).filter(isNum).sort(function (a, b) { return a - b; });
+    if (!v.length) return;
+    maxVal = v[v.length - 1];
+    var b = [v[0]];
+    for (var i = 1; i <= 5; i++) {
+      var x = v[Math.min(v.length - 1, Math.ceil(i * v.length / 5) - 1)];
+      if (x > b[b.length - 1]) b.push(x);
+    }
+    if (b.length < 2) b.push(b[0]);
+    breaks = b;
+    var n = b.length - 1;
+    for (var k = 0; k < n; k++) classColors.push(n === 1 ? RAMP[2] : RAMP[Math.round(k * (RAMP.length - 1) / (n - 1))]);
+  }
+  function colorOf(v) {
+    if (!isNum(v) || !breaks.length) return NODATA;
+    for (var i = 0; i < breaks.length - 1; i++) if (v <= breaks[i + 1]) return classColors[i];
+    return classColors[classColors.length - 1];
+  }
+  function styleFor(r) {
+    var on = r.id === activeId, c = colorOf(r.p[attr]);
+    if (/Line/.test(r.geom)) return { color: on ? INK : c, weight: on ? 6 : 3, opacity: r.hit ? 1 : 0.2 };
+    var st = { color: on ? INK : "#fff", weight: on ? 3 : 1, fillColor: c, fillOpacity: r.hit ? fillOp : 0.08 };
+    if (/Point/.test(r.geom)) {
+      var base = isNum(r.p[attr]) && maxVal > 0 ? 8 + 14 * Math.sqrt(Math.max(r.p[attr], 0) / maxVal) : 8;
+      st.radius = on ? base + 3 : base; st.fillOpacity = r.hit ? 0.9 : 0.15;
+    }
+    return st;
+  }
+  function setSt(l, st) { if (l && typeof l.setStyle === "function") l.setStyle(st); }
+  function boundsOf(l) { return l.getBounds ? l.getBounds() : L.latLngBounds([l.getLatLng()]); }
+
+  // ===== Legenda (dibuat dari data) =====
+  var legend = L.control({ position: "bottomleft" });
+  legend.onAdd = function () {
+    this._div = L.DomUtil.create("div", "legend");
+    L.DomEvent.disableScrollPropagation(this._div);
+    return this._div;
+  };
+  legend.addTo(map);
+  function updateLegend() {
+    var d = legend._div;
+    if (!attr || !breaks.length) { d.style.display = "none"; return; }
+    d.style.display = "";
+    var h = "<strong>" + label(attr) + "</strong>";
+    for (var i = 0; i < breaks.length - 1; i++)
+      h += "<div class='row'><i style='background:" + classColors[i] + "'></i>" + fmt(breaks[i]) + " – " + fmt(breaks[i + 1]) + "</div>";
+    h += "<div class='row'><i style='background:" + NODATA + "'></i>Tidak ada data</div>";
+    h += "<small>Kelas dibagi sama banyak (kuantil)</small>";
+    d.innerHTML = h;
+  }
+
+  // ===== Popup dan tooltip =====
+  function tipHtml(r) {
+    return "<b>" + titleOf(r) + "</b>" + (attr ? "<br>" + label(attr) + ": " + fmt(r.p[attr]) : "");
+  }
+  function popupHtml(r) {
+    var p = r.p, h = "<div class='pop'><h3>" + titleOf(r) + "</h3>";
+    if (attr && isNum(p[attr])) {
+      var v = rows.map(function (x) { return x.p[attr]; }).filter(isNum);
+      var max = Math.max.apply(null, v);
+      var rank = 1 + v.filter(function (x) { return x > p[attr]; }).length;
+      h += "<div class='sub'>" + label(attr) + "</div><div class='big'>" + fmt(p[attr]) + "</div>" +
+        "<div class='bar'><span style='width:" + (max > 0 ? Math.max(2, p[attr] / max * 100) : 0) + "%;background:" + colorOf(p[attr]) + "'></span></div>" +
+        "<div class='sub'>Peringkat " + rank + " dari " + v.length + " wilayah</div>";
+    }
+    h += "<table>" + Object.keys(p).filter(function (k) { return k !== nameKey && k !== attr && !HIDE.test(k); }).map(function (k) {
+      return "<tr><td>" + label(k) + "</td><td>" + fmt(p[k]) + "</td></tr>";
+    }).join("") + "</table></div>";
+    return h;
+  }
+
+  // ===== Muat data (WFS) =====
+  var wfsUrl = GS + "/ows?service=WFS&version=1.0.0&request=GetFeature&typeName=" + LAYER +
+    "&outputFormat=application/json&srsName=EPSG:4326";
+
+  // Urutan: WFS GeoServer dulu, kalau gagal pakai file lokal penduduk_sleman.geojson (satu folder dengan index.html)
+  var LOKAL = "penduduk_sleman.geojson", errWfs = "";
+  function ambil(url) {
+    return fetch(url).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
+  }
+  ambil(wfsUrl)
+    .catch(function (e) { errWfs = e.message; return ambil(LOKAL); })
+    .then(function (data) {
+      vektor.addData(data);
+      if (!rows.length) throw new Error("Data kosong");
+      var keys = Object.keys(rows[0].p);
+      if (keys.indexOf("luas") > -1 && keys.indexOf("jumlah_penduduk") > -1) {
+        rows.forEach(function (r) {
+          var a = r.p.luas, b = r.p.jumlah_penduduk;
+          r.p.kepadatan = isNum(a) && isNum(b) && a > 0 ? Math.round(b / a) : null;
+        });
+        keys.push("kepadatan");
+      }
+      nameKey = keys.filter(function (k) { return /nama|name|kecamatan|kapanewon|kalurahan|kelurahan|desa|wilayah/i.test(k) && typeof rows[0].p[k] === "string"; })[0] ||
+        keys.filter(function (k) { return typeof rows[0].p[k] === "string"; })[0] || null;
+      numKeys = keys.filter(function (k) {
+        return !HIDE.test(k) && !/^(kode|kd)/i.test(k) &&
+          rows.every(function (r) { return r.p[k] === null || isNum(r.p[k]); }) && rows.some(function (r) { return isNum(r.p[k]); });
+      });
+      attr = numKeys.filter(function (k) { return /penduduk|jiwa|jumlah|populasi|total/i.test(k); })[0] || numKeys[0] || null;
+
+      var sel = document.getElementById("attr");
+      sel.innerHTML = numKeys.map(function (k) { return "<option value='" + k + "'>" + label(k) + "</option>"; }).join("");
+      if (attr) { sel.value = attr; sel.disabled = false; }
+      classify(); buildCols(); updateLegend(); terapkan();
+    })
+    .catch(function (e) {
+      wms.addTo(map);
+      legend._div.style.display = "none";
+      document.getElementById("count").textContent = "Data tabel tidak termuat";
+      document.getElementById("tableWrap").innerHTML =
+        "<div class='note'><b>Tabel belum bisa dimuat.</b><br>Peta ditampilkan lewat layer WMS.<br><br>" +
+        "WFS GeoServer: " + (errWfs || "-") + "<br>File lokal (" + LOKAL + "): " + e.message + (e.stack ? "<br><small>" + String(e.stack).split("\n").slice(0, 2).join("<br>") + "</small>" : "") + "<br><br>" +
+        "Solusi: aktifkan CORS di GeoServer (buka komentar <i>CorsFilter</i> di WEB-INF/web.xml, lalu restart), " +
+        "atau unduh layer sebagai GeoJSON dan simpan dengan nama <b>" + LOKAL + "</b> di folder yang sama dengan index.html.</div>";
+    });
+
+  // ===== Tabel =====
+  function buildCols() {
+    var c = [];
+    [nameKey, attr].concat(Object.keys(rows[0].p)).forEach(function (k) {
+      if (k && !HIDE.test(k) && c.indexOf(k) < 0 && c.length < MAX_COLS) c.push(k);
+    });
+    cols = c;
+  }
+
+  function render(list) {
+    var html = "<table><thead><tr>" + cols.map(function (c) {
+      var s = c === sortCol ? (sortDir === 1 ? "ascending" : "descending") : "none";
+      return "<th data-col='" + c + "' aria-sort='" + s + "'>" + label(c) + "</th>";
+    }).join("") + "</tr></thead><tbody>" + list.map(function (r) {
+      return "<tr data-id='" + r.id + "'" + (r.id === activeId ? " class='active'" : "") + ">" + cols.map(function (c, i) {
+        var dot = i === 0 ? "<span class='dot' style='background:" + colorOf(r.p[attr]) + "'></span>" : "";
+        return "<td" + (isNum(r.p[c]) ? " class='num'" : "") + ">" + dot + fmt(r.p[c]) + "</td>";
+      }).join("") + "</tr>";
+    }).join("") + "</tbody></table>";
+    document.getElementById("tableWrap").innerHTML = html;
+
+    var info = list.length + " dari " + rows.length + " wilayah";
+    if (attr && attr !== "kepadatan") {
+      var sum = list.reduce(function (a, r) { return a + (isNum(r.p[attr]) ? r.p[attr] : 0); }, 0);
+      info += "<br>Total " + label(attr).toLowerCase() + ": " + fmt(sum);
+    }
+    document.getElementById("count").innerHTML = info;
+  }
+
+  function terapkan() {
+    var q = query.trim().toLowerCase();
+    var list = rows.filter(function (r) {
+      r.hit = !q || Object.values(r.p).some(function (v) { return String(v).toLowerCase().indexOf(q) > -1; });
+      return r.hit;
+    });
+    if (sortCol) list.sort(function (a, b) {
+      var x = a.p[sortCol], y = b.p[sortCol];
+      return (isNum(x) && isNum(y) ? x - y : String(x).localeCompare(String(y), "id")) * sortDir;
+    });
+    rows.forEach(function (r) { setSt(r.layer, styleFor(r)); });
+    render(list);
+  }
+
+  // ===== Interaksi =====
+  document.getElementById("q").addEventListener("input", function (e) { query = e.target.value; terapkan(); });
+
+  document.getElementById("tableWrap").addEventListener("click", function (e) {
+    var th = e.target.closest("th");
+    if (th) { var c = th.dataset.col; sortDir = sortCol === c ? -sortDir : 1; sortCol = c; return terapkan(); }
+    var tr = e.target.closest("tr[data-id]");
+    if (tr) pilih(+tr.dataset.id, true);
+  });
+
+  document.getElementById("attr").addEventListener("change", function (e) {
+    attr = e.target.value; sortCol = null;
+    classify(); buildCols(); updateLegend(); terapkan();
+  });
+
+  document.getElementById("op").addEventListener("input", function (e) {
+    fillOp = +e.target.value;
+    rows.forEach(function (r) { setSt(r.layer, styleFor(r)); });
+  });
+
+  document.getElementById("reset").addEventListener("click", function () {
+    query = ""; document.getElementById("q").value = "";
+    activeId = null; sortCol = null; map.closePopup();
+    map.fitBounds(BOUNDS); terapkan();
+  });
+
+  function pilih(id, dariTabel) {
+    var r = rows[id];
+    activeId = id;
+    if (dariTabel) {
+      var b = boundsOf(r.layer);
+      map.fitBounds(b, { maxZoom: 16, padding: [30, 30] });
+      r.layer.openPopup(b.getCenter());
+    }
+    terapkan();
+    if (r.layer.bringToFront) r.layer.bringToFront();
+    var tr = document.querySelector("tr[data-id='" + id + "']");
+    if (tr && !dariTabel) tr.scrollIntoView({ block: "nearest" });
+  }
+
+  window.addEventListener("resize", function () { map.invalidateSize(); });
+</script>
+</body>
+</html>
